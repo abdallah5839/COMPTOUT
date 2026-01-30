@@ -1,0 +1,1118 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Comptout — Analyseur de Relevé Bancaire</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect rx='20' width='100' height='100' fill='%230A1929'/><text x='50' y='68' font-size='50' text-anchor='middle' fill='white' font-family='monospace'>C</text></svg>">
+</head>
+<body>
+
+<div class="app-container">
+
+    <!-- ═══ HEADER ═══ -->
+    <header class="app-header">
+        <div class="logo-mark">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M4 7V4a2 2 0 0 1 2-2h8.5L20 7.5V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3"/>
+                <polyline points="14 2 14 8 20 8"/>
+                <line x1="2" y1="15" x2="12" y2="15"/>
+                <line x1="6" y1="11" x2="6" y2="19"/>
+            </svg>
+        </div>
+        <h1>Comptout</h1>
+        <p class="tagline">Analyse de relevés bancaires — FCFA</p>
+    </header>
+
+    <!-- ═══ SECTION 1: UPLOAD ═══ -->
+    <section class="card" id="uploadCard">
+        <div class="card-header">
+            <h2 class="card-title">
+                <span class="icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                        <circle cx="8.5" cy="8.5" r="1.5"/>
+                        <polyline points="21 15 16 10 5 21"/>
+                    </svg>
+                </span>
+                Photo du relevé
+            </h2>
+        </div>
+
+        <!-- Drop Zone -->
+        <div id="dropZoneWrapper">
+            <input type="file" id="fileInput" accept="image/*" hidden>
+            <div id="dropZone" class="drop-zone">
+                <div class="drop-zone-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                        <polyline points="17 8 12 3 7 8"/>
+                        <line x1="12" y1="3" x2="12" y2="15"/>
+                    </svg>
+                </div>
+                <p class="drop-zone-title">Glissez votre relevé ici</p>
+                <p class="drop-zone-hint">ou cliquez pour parcourir vos fichiers</p>
+            </div>
+        </div>
+
+        <!-- Image Viewer (hidden by default) -->
+        <div class="image-viewer hidden" id="imageViewer">
+            <div class="image-toolbar">
+                <div class="zoom-controls">
+                    <button class="zoom-btn" onclick="zoomOut()" title="Dézoomer">−</button>
+                    <span id="zoomLevel">100%</span>
+                    <button class="zoom-btn" onclick="zoomIn()" title="Zoomer">+</button>
+                    <button class="zoom-btn" onclick="resetZoom()" title="Réinitialiser" style="font-size:0.75rem;">↺</button>
+                </div>
+                <button class="btn-change-image" onclick="changeImage()">Changer d'image</button>
+            </div>
+
+            <div class="image-container" id="imageContainer">
+                <img id="releveImage" src="" alt="Relevé bancaire" draggable="false">
+            </div>
+
+            <button class="btn-extract" id="extractBtn" onclick="extractTransactions()" disabled>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                    <polyline points="14 2 14 8 20 8"/>
+                    <line x1="16" y1="13" x2="8" y2="13"/>
+                    <line x1="16" y1="17" x2="8" y2="17"/>
+                    <polyline points="10 9 9 9 8 9"/>
+                </svg>
+                Extraire les transactions (IA)
+            </button>
+
+            <div id="extractError" class="error-box hidden"></div>
+        </div>
+    </section>
+
+    <!-- ═══ SECTION 2: INLINE VALIDATION (appears after extraction) ═══ -->
+    <section class="card validation-section hidden" id="validationSection">
+        <div class="card-header">
+            <h2 class="card-title">
+                <span class="icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                        <polyline points="22 4 12 14.01 9 11.01"/>
+                    </svg>
+                </span>
+                Validation des transactions
+            </h2>
+        </div>
+
+        <!-- Validation Image Preview -->
+        <div class="validation-image-preview" id="validationImagePreview">
+            <img id="validationImage" src="" alt="Relevé">
+        </div>
+
+        <!-- Progress & Actions -->
+        <div class="validation-meta">
+            <div class="validation-progress">
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+                </div>
+                <span class="progress-text"><span id="validatedCount">0</span>/<span id="totalCount">0</span> validées</span>
+            </div>
+            <div class="validation-actions-bar">
+                <button class="btn-add-line" onclick="addMissingLine()">+ Ajouter ligne</button>
+            </div>
+        </div>
+
+        <!-- Validation Rows -->
+        <div class="validation-list" id="validationList"></div>
+
+        <!-- Finish Bar -->
+        <div class="validation-finish">
+            <div class="keyboard-hints">
+                <kbd>Tab</kbd> champ suivant · <kbd>Entrée</kbd> valider · <kbd>Ctrl+↓</kbd> ligne suivante
+            </div>
+            <button class="btn-finish" id="btnFinishValidation" onclick="finishValidation()" disabled>
+                Ajouter les transactions validées
+            </button>
+        </div>
+    </section>
+
+    <!-- ═══ SECTION 3: MANUAL ENTRY ═══ -->
+    <section class="card">
+        <div class="card-header">
+            <h2 class="card-title">
+                <span class="icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="12" y1="5" x2="12" y2="19"/>
+                        <line x1="5" y1="12" x2="19" y2="12"/>
+                    </svg>
+                </span>
+                Saisie manuelle
+            </h2>
+        </div>
+
+        <div class="input-form">
+            <div class="form-field">
+                <label for="inputDate">Date</label>
+                <input type="text" id="inputDate" placeholder="JJ/MM/AA" maxlength="8"
+                       onkeyup="autoFormatDate(event)" onkeydown="handleEnter(event, 'inputPiece')">
+                <span class="hint">Ex: 04/08/25</span>
+            </div>
+            <div class="form-field">
+                <label for="inputPiece">N° Pièce</label>
+                <input type="text" id="inputPiece" placeholder="XX0000000" maxlength="9"
+                       onkeyup="autoFormatPiece(event)" onkeydown="handleEnter(event, 'inputMontant')">
+                <span class="hint">2 lettres + 7 chiffres</span>
+            </div>
+            <div class="form-field">
+                <label for="inputMontant">Montant</label>
+                <input type="text" id="inputMontant" placeholder="115 459"
+                       onkeyup="autoFormatMontant(event)" onkeydown="handleEnter(event, 'add')">
+                <span class="hint">FCFA · négatif = avoir</span>
+            </div>
+        </div>
+
+        <button class="btn-add" onclick="addTransaction()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+            Ajouter la transaction
+        </button>
+
+        <div id="validationMsg" class="validation-msg hidden"></div>
+    </section>
+
+    <!-- ═══ SECTION 4: TRANSACTIONS LIST ═══ -->
+    <section class="card">
+        <div class="card-header">
+            <h2 class="card-title">
+                <span class="icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="8" y1="6" x2="21" y2="6"/>
+                        <line x1="8" y1="12" x2="21" y2="12"/>
+                        <line x1="8" y1="18" x2="21" y2="18"/>
+                        <line x1="3" y1="6" x2="3.01" y2="6"/>
+                        <line x1="3" y1="12" x2="3.01" y2="12"/>
+                        <line x1="3" y1="18" x2="3.01" y2="18"/>
+                    </svg>
+                </span>
+                Transactions
+                <span class="card-count" id="txCount">0</span>
+            </h2>
+            <button class="btn-clear" onclick="clearAllTransactions()">Tout effacer</button>
+        </div>
+
+        <div class="transactions-list" id="transactionsList">
+            <p class="empty-msg">Aucune transaction saisie</p>
+        </div>
+
+        <div class="total-row">
+            <span>Total des factures</span>
+            <span id="totalFactures">0 FCFA</span>
+        </div>
+    </section>
+
+    <!-- ═══ SECTION 5: PAYMENT CALCULATION ═══ -->
+    <section class="card">
+        <div class="card-header">
+            <h2 class="card-title">
+                <span class="icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="12" y1="1" x2="12" y2="23"/>
+                        <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+                    </svg>
+                </span>
+                Montant payé par le client
+            </h2>
+        </div>
+
+        <div class="paid-input">
+            <input type="text" id="paidAmount" placeholder="Montant payé"
+                   onkeyup="autoFormatMontant(event)" onkeydown="handleEnter(event, 'analyze')">
+            <span class="currency">FCFA</span>
+        </div>
+
+        <button class="btn-analyze" onclick="analyzePayments()">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+            </svg>
+            Calculer les factures payées
+        </button>
+    </section>
+
+    <!-- ═══ SECTION 6: RESULTS ═══ -->
+    <section class="card results-section hidden" id="resultsPanel">
+        <div class="card-header">
+            <h2 class="card-title">
+                <span class="icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                        <polyline points="22 4 12 14.01 9 11.01"/>
+                    </svg>
+                </span>
+                Résultats
+            </h2>
+        </div>
+
+        <div class="summary-boxes">
+            <div class="summary-box paid">
+                <span class="summary-label">Payé</span>
+                <span class="summary-value" id="totalPaid">0 FCFA</span>
+                <span class="summary-count" id="countPaid">0 facture(s)</span>
+            </div>
+            <div class="summary-box unpaid">
+                <span class="summary-label">Impayé</span>
+                <span class="summary-value" id="totalUnpaid">0 FCFA</span>
+                <span class="summary-count" id="countUnpaid">0 facture(s)</span>
+            </div>
+        </div>
+
+        <p class="ecart-notice hidden" id="ecartNotice"></p>
+
+        <div class="results-list" id="resultsList"></div>
+
+        <button class="btn-reset" onclick="resetResults()">Nouvelle analyse</button>
+    </section>
+
+    <!-- ═══ FOOTER ═══ -->
+    <footer class="app-footer">
+        <p>Comptout · Analyse de relevés bancaires</p>
+    </footer>
+</div>
+
+<script>
+    // ═══════════════════════════════════════
+    // VARIABLES GLOBALES
+    // ═══════════════════════════════════════
+    let transactions = [];
+    let extractedTransactions = [];
+    let validationData = [];
+    let activeRowIndex = 0;
+    let totalAlerts = 0;
+    let debitsCount = 0;
+    let avoirsCount = 0;
+    let zoomLevel = 1;
+    let isDragging = false;
+    let startX, startY, scrollLeft, scrollTop;
+    let currentImageData = null;
+
+    // ═══════════════════════════════════════
+    // INITIALISATION
+    // ═══════════════════════════════════════
+    document.addEventListener('DOMContentLoaded', () => {
+        loadFromStorage();
+        setupImageDrag();
+        setupDropZone();
+        setupKeyboardNavigation();
+        document.getElementById('inputDate').focus();
+    });
+
+    // ═══════════════════════════════════════
+    // GESTION BOUTON EXTRACTION
+    // ═══════════════════════════════════════
+    function updateExtractButton() {
+        const btn = document.getElementById('extractBtn');
+        btn.disabled = !currentImageData;
+    }
+
+    // ═══════════════════════════════════════
+    // STOCKAGE LOCAL
+    // ═══════════════════════════════════════
+    function saveToStorage() {
+        localStorage.setItem('comptout_transactions', JSON.stringify(transactions));
+    }
+
+    function loadFromStorage() {
+        const saved = localStorage.getItem('comptout_transactions');
+        if (saved) {
+            transactions = JSON.parse(saved);
+            renderTransactions();
+        }
+    }
+
+    // ═══════════════════════════════════════
+    // UPLOAD IMAGE
+    // ═══════════════════════════════════════
+    function setupDropZone() {
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('dragover');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('dragover');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+            if (e.dataTransfer.files.length > 0) {
+                handleImageFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleImageFile(e.target.files[0]);
+            }
+        });
+    }
+
+    function handleImageFile(file) {
+        if (!file.type.startsWith('image/')) {
+            showValidation('Veuillez sélectionner une image valide.', 'error');
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            optimizeImageForOCR(e.target.result).then(optimizedData => {
+                currentImageData = optimizedData;
+                document.getElementById('releveImage').src = currentImageData;
+                document.getElementById('dropZoneWrapper').classList.add('hidden');
+                document.getElementById('imageViewer').classList.remove('hidden');
+                document.getElementById('extractError').classList.add('hidden');
+                resetZoom();
+                updateExtractButton();
+            });
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function changeImage() {
+        currentImageData = null;
+        document.getElementById('dropZoneWrapper').classList.remove('hidden');
+        document.getElementById('imageViewer').classList.add('hidden');
+        document.getElementById('validationSection').classList.add('hidden');
+        document.getElementById('fileInput').value = '';
+        updateExtractButton();
+    }
+
+    async function optimizeImageForOCR(imageData) {
+        return new Promise((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+
+                const maxSize = 4096;
+                let width = img.width;
+                let height = img.height;
+
+                if (width > maxSize || height > maxSize) {
+                    const ratio = Math.min(maxSize / width, maxSize / height);
+                    width = Math.round(width * ratio);
+                    height = Math.round(height * ratio);
+                }
+
+                canvas.width = width;
+                canvas.height = height;
+
+                ctx.fillStyle = '#FFFFFF';
+                ctx.fillRect(0, 0, width, height);
+                ctx.drawImage(img, 0, 0, width, height);
+
+                const imageDataObj = ctx.getImageData(0, 0, width, height);
+                const data = imageDataObj.data;
+
+                const contrast = 1.2;
+                const factor = (259 * (contrast * 100 + 255)) / (255 * (259 - contrast * 100));
+
+                for (let i = 0; i < data.length; i += 4) {
+                    data[i] = Math.min(255, Math.max(0, factor * (data[i] - 128) + 128));
+                    data[i + 1] = Math.min(255, Math.max(0, factor * (data[i + 1] - 128) + 128));
+                    data[i + 2] = Math.min(255, Math.max(0, factor * (data[i + 2] - 128) + 128));
+                }
+
+                ctx.putImageData(imageDataObj, 0, 0);
+                resolve(canvas.toDataURL('image/png'));
+            };
+            img.src = imageData;
+        });
+    }
+
+    // ═══════════════════════════════════════
+    // EXTRACTION OCR
+    // ═══════════════════════════════════════
+    async function extractTransactions() {
+        const btn = document.getElementById('extractBtn');
+        const errorBox = document.getElementById('extractError');
+
+        if (!currentImageData) {
+            showValidation('Veuillez charger une image', 'error');
+            return;
+        }
+
+        btn.disabled = true;
+        btn.classList.add('loading');
+        btn.innerHTML = '<div class="spinner"></div> Analyse en cours…';
+        errorBox.classList.add('hidden');
+
+        try {
+            const response = await fetch('/extract-ocr', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ image: currentImageData })
+            });
+
+            const data = await response.json();
+
+            if (data.error) {
+                showExtractError(data.error, data.raw_response);
+            } else if (data.success && data.transactions) {
+                extractedTransactions = data.transactions;
+                totalAlerts = data.total_alerts || 0;
+                debitsCount = data.debits_count || 0;
+                avoirsCount = data.avoirs_count || 0;
+                openValidationInline();
+            }
+        } catch (error) {
+            showExtractError('Erreur de connexion au serveur', error.message);
+        } finally {
+            btn.disabled = false;
+            btn.classList.remove('loading');
+            btn.innerHTML = `
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                    <polyline points="14 2 14 8 20 8"/>
+                    <line x1="16" y1="13" x2="8" y2="13"/>
+                    <line x1="16" y1="17" x2="8" y2="17"/>
+                    <polyline points="10 9 9 9 8 9"/>
+                </svg>
+                Extraire les transactions (IA)
+            `;
+            updateExtractButton();
+        }
+    }
+
+    function showExtractError(message, detail) {
+        const errorBox = document.getElementById('extractError');
+        errorBox.innerHTML = `
+            <div class="error-title">${message}</div>
+            ${detail ? `<div class="error-detail">${detail}</div>` : ''}
+        `;
+        errorBox.classList.remove('hidden');
+    }
+
+    // ═══════════════════════════════════════
+    // INLINE VALIDATION (no modal!)
+    // ═══════════════════════════════════════
+    function openValidationInline() {
+        validationData = extractedTransactions.map((t, i) => ({
+            ...t,
+            validated: false,
+            modified: false,
+            original: { ...t }
+        }));
+
+        activeRowIndex = 0;
+
+        // Show the image in the validation preview
+        document.getElementById('validationImage').src = currentImageData;
+
+        // Show section
+        const section = document.getElementById('validationSection');
+        section.classList.remove('hidden');
+
+        updateValidationProgress();
+        renderValidationList();
+
+        // Scroll to validation section
+        setTimeout(() => {
+            section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            setTimeout(() => focusRow(0, true), 300);
+        }, 100);
+    }
+
+    function closeValidation() {
+        document.getElementById('validationSection').classList.add('hidden');
+        validationData = [];
+        activeRowIndex = 0;
+    }
+
+    function updateValidationProgress() {
+        const validated = validationData.filter(d => d.validated).length;
+        const total = validationData.length;
+        const percent = total > 0 ? (validated / total) * 100 : 0;
+
+        document.getElementById('validatedCount').textContent = validated;
+        document.getElementById('totalCount').textContent = total;
+        document.getElementById('progressFill').style.width = percent + '%';
+
+        document.getElementById('btnFinishValidation').disabled = validated < total;
+    }
+
+    function renderValidationList() {
+        const list = document.getElementById('validationList');
+
+        if (validationData.length === 0) {
+            list.innerHTML = '<p class="empty-msg">Aucune transaction détectée par l\'IA</p>';
+            return;
+        }
+
+        list.innerHTML = validationData.map((t, i) => {
+            const isActive = i === activeRowIndex;
+            const hasAnomaly = detectAnomaly(t, i);
+            const txType = t.type || 'debit';
+
+            return `
+            <div class="validation-row ${isActive ? 'active' : ''} ${t.validated ? 'validated' : ''} ${hasAnomaly ? 'anomaly' : ''}"
+                 data-index="${i}" onclick="onRowClick(${i}, event)">
+                <div class="row-top">
+                    <div class="row-label">
+                        <span class="row-number">${t.validated ? '✓' : (i + 1)}</span>
+                        <span class="type-badge ${txType}">${txType === 'avoir' ? 'Avoir' : 'Débit'}</span>
+                    </div>
+                    <span class="status-badge ${t.validated ? 'validated' : 'pending'}">
+                        ${t.validated ? 'Validée' : 'À vérifier'}
+                    </span>
+                </div>
+                <div class="row-fields">
+                    <div class="field-group">
+                        <label>Date</label>
+                        <input type="text" value="${t.date || ''}" placeholder="JJ/MM/AA"
+                               data-row="${i}" data-field="date"
+                               oninput="onFieldChange(${i}, 'date', this.value)"
+                               class="${t.modified && t.date !== t.original.date ? 'modified' : ''}">
+                    </div>
+                    <div class="field-group">
+                        <label>N° Pièce</label>
+                        <input type="text" value="${t.numero_piece || ''}" placeholder="XX0000000"
+                               data-row="${i}" data-field="numero_piece"
+                               oninput="onFieldChange(${i}, 'numero_piece', this.value)"
+                               class="${t.modified && t.numero_piece !== t.original.numero_piece ? 'modified' : ''}">
+                    </div>
+                    <div class="field-group">
+                        <label>Solde progressif</label>
+                        <input type="text" value="${formatNumber(t.solde_progressif || 0)}"
+                               data-row="${i}" data-field="solde_progressif"
+                               oninput="onSoldeChange(${i}, this.value)">
+                    </div>
+                    <div class="field-group">
+                        <label>Montant calculé</label>
+                        <input type="text" value="${formatNumber(t.montant || 0)}"
+                               class="calculated ${txType === 'avoir' ? 'avoir' : ''}" readonly
+                               title="Calculé automatiquement">
+                    </div>
+                </div>
+                <div class="row-bottom">
+                    <span class="row-amount">${formatNumber(t.montant || 0)} FCFA</span>
+                    <div class="row-btns">
+                        <button class="btn-validate-row ${t.validated ? 'done' : ''}" onclick="validateRow(${i}); event.stopPropagation();">
+                            ${t.validated ? '✓ Validée' : '✓ Valider'}
+                        </button>
+                        <button class="btn-delete-row" onclick="deleteRow(${i}); event.stopPropagation();">✕</button>
+                    </div>
+                </div>
+            </div>
+            `;
+        }).join('');
+    }
+
+    function detectAnomaly(transaction, index) {
+        if (index === 0) return false;
+        const prevSolde = validationData[index - 1]?.solde_progressif || 0;
+        const currentSolde = transaction.solde_progressif || 0;
+        const diff = Math.abs(currentSolde - prevSolde);
+        if (diff > 50000000) return true;
+        if (currentSolde < 0) return true;
+        return false;
+    }
+
+    function onFieldChange(index, field, value) {
+        validationData[index][field] = value;
+        validationData[index].modified = true;
+    }
+
+    function onSoldeChange(index, value) {
+        const solde = parseInt(value.replace(/\s/g, '')) || 0;
+        validationData[index].solde_progressif = solde;
+        validationData[index].modified = true;
+        recalculateAmounts();
+        // Update only the calculated montant fields without re-rendering
+        // This preserves focus and cursor position
+        updateCalculatedFields();
+    }
+
+    function recalculateAmounts() {
+        let prevSolde = 0;
+        for (let i = 0; i < validationData.length; i++) {
+            const solde = validationData[i].solde_progressif || 0;
+            const montant = i === 0 ? solde : solde - prevSolde;
+            validationData[i].montant = Math.abs(montant);
+            validationData[i].type = montant >= 0 ? 'debit' : 'avoir';
+            prevSolde = solde;
+        }
+    }
+
+    function validateRow(index) {
+        validationData[index].validated = !validationData[index].validated;
+        updateValidationProgress();
+        renderValidationList();
+
+        if (validationData[index].validated && index < validationData.length - 1) {
+            focusRow(index + 1, true);
+        }
+    }
+
+    function deleteRow(index) {
+        validationData.splice(index, 1);
+        recalculateAmounts();
+        updateValidationProgress();
+        renderValidationList();
+
+        if (activeRowIndex >= validationData.length) {
+            activeRowIndex = Math.max(0, validationData.length - 1);
+        }
+        focusRow(activeRowIndex, true);
+    }
+
+    function addMissingLine() {
+        const newLine = {
+            date: '',
+            numero_piece: '',
+            solde_progressif: validationData.length > 0 ?
+                validationData[validationData.length - 1].solde_progressif : 0,
+            montant: 0,
+            type: 'debit',
+            validated: false,
+            modified: true,
+            original: { date: '', numero_piece: '', solde_progressif: 0, montant: 0 }
+        };
+
+        validationData.push(newLine);
+        recalculateAmounts();
+        updateValidationProgress();
+        renderValidationList();
+        focusRow(validationData.length - 1, true);
+    }
+
+    function onRowClick(index, event) {
+        // If the user clicked directly on an input, don't steal focus
+        if (event.target.tagName === 'INPUT') return;
+        // If clicked a button, don't interfere
+        if (event.target.tagName === 'BUTTON' || event.target.closest('button')) return;
+        focusRow(index, true);
+    }
+
+    function focusRow(index, shouldFocusInput) {
+        if (index < 0 || index >= validationData.length) return;
+        activeRowIndex = index;
+
+        document.querySelectorAll('.validation-row').forEach((row, i) => {
+            row.classList.toggle('active', i === index);
+        });
+
+        const row = document.querySelector(`.validation-row[data-index="${index}"]`);
+        if (row) {
+            row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            // Only force focus on the first input when explicitly requested
+            if (shouldFocusInput) {
+                const firstInput = row.querySelector('input:not([readonly])');
+                if (firstInput) firstInput.focus();
+            }
+        }
+    }
+
+    // Update only the read-only "montant calculé" fields and type badges
+    // without re-rendering the entire list (preserves focus & cursor)
+    function updateCalculatedFields() {
+        validationData.forEach((t, i) => {
+            const row = document.querySelector(`.validation-row[data-index="${i}"]`);
+            if (!row) return;
+            const calcInput = row.querySelector('input.calculated');
+            if (calcInput) {
+                calcInput.value = formatNumber(t.montant || 0);
+                const txType = t.type || 'debit';
+                calcInput.classList.toggle('avoir', txType === 'avoir');
+            }
+            const amountSpan = row.querySelector('.row-amount');
+            if (amountSpan) {
+                amountSpan.textContent = formatNumber(t.montant || 0) + ' FCFA';
+            }
+            const typeBadge = row.querySelector('.type-badge');
+            if (typeBadge) {
+                const txType = t.type || 'debit';
+                typeBadge.className = 'type-badge ' + txType;
+                typeBadge.textContent = txType === 'avoir' ? 'Avoir' : 'Débit';
+            }
+        });
+    }
+
+    // ═══════════════════════════════════════
+    // KEYBOARD NAVIGATION
+    // ═══════════════════════════════════════
+    function setupKeyboardNavigation() {
+        document.addEventListener('keydown', handleValidationKeyboard);
+    }
+
+    function handleValidationKeyboard(e) {
+        const section = document.getElementById('validationSection');
+        if (section.classList.contains('hidden')) return;
+
+        if (e.key === 'Enter' && !e.shiftKey && document.activeElement.closest('.validation-row')) {
+            e.preventDefault();
+            validateRow(activeRowIndex);
+        } else if (e.key === 'ArrowDown' && e.ctrlKey) {
+            e.preventDefault();
+            if (activeRowIndex < validationData.length - 1) focusRow(activeRowIndex + 1, true);
+        } else if (e.key === 'ArrowUp' && e.ctrlKey) {
+            e.preventDefault();
+            if (activeRowIndex > 0) focusRow(activeRowIndex - 1, true);
+        }
+    }
+
+    function finishValidation() {
+        let addedDebits = 0;
+        let addedAvoirs = 0;
+
+        for (const t of validationData) {
+            if (!t.validated) continue;
+            if (!t.date || !t.montant) continue;
+
+            const montantFinal = t.type === 'avoir' ? -Math.abs(t.montant) : Math.abs(t.montant);
+
+            const newTx = {
+                date: t.date,
+                num_piece: t.numero_piece || '-',
+                montant: montantFinal
+            };
+
+            const isDupe = transactions.some(
+                existing => existing.date === newTx.date &&
+                           existing.num_piece === newTx.num_piece &&
+                           newTx.num_piece !== '-'
+            );
+
+            if (!isDupe) {
+                transactions.push(newTx);
+                if (t.type === 'avoir') addedAvoirs++;
+                else addedDebits++;
+            }
+        }
+
+        saveToStorage();
+        renderTransactions();
+        closeValidation();
+
+        const total = addedDebits + addedAvoirs;
+        if (total > 0) {
+            let msg = `${total} transaction(s) ajoutée(s)`;
+            if (addedDebits > 0 && addedAvoirs > 0) {
+                msg += ` (${addedDebits} débits, ${addedAvoirs} avoirs)`;
+            }
+            showValidation(msg, 'success');
+
+            // Scroll to transactions list
+            document.getElementById('transactionsList').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else {
+            showValidation('Aucune nouvelle transaction ajoutée', 'error');
+        }
+    }
+
+    // ═══════════════════════════════════════
+    // ZOOM & DRAG IMAGE
+    // ═══════════════════════════════════════
+    function zoomIn() {
+        zoomLevel = Math.min(zoomLevel + 0.25, 4);
+        applyZoom();
+    }
+
+    function zoomOut() {
+        zoomLevel = Math.max(zoomLevel - 0.25, 0.5);
+        applyZoom();
+    }
+
+    function resetZoom() {
+        zoomLevel = 1;
+        applyZoom();
+        const container = document.getElementById('imageContainer');
+        container.scrollLeft = 0;
+        container.scrollTop = 0;
+    }
+
+    function applyZoom() {
+        const img = document.getElementById('releveImage');
+        img.style.transform = `scale(${zoomLevel})`;
+        document.getElementById('zoomLevel').textContent = Math.round(zoomLevel * 100) + '%';
+    }
+
+    function setupImageDrag() {
+        const container = document.getElementById('imageContainer');
+
+        container.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            container.classList.add('grabbing');
+            startX = e.pageX - container.offsetLeft;
+            startY = e.pageY - container.offsetTop;
+            scrollLeft = container.scrollLeft;
+            scrollTop = container.scrollTop;
+        });
+
+        container.addEventListener('mouseleave', () => {
+            isDragging = false;
+            container.classList.remove('grabbing');
+        });
+
+        container.addEventListener('mouseup', () => {
+            isDragging = false;
+            container.classList.remove('grabbing');
+        });
+
+        container.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            e.preventDefault();
+            const x = e.pageX - container.offsetLeft;
+            const y = e.pageY - container.offsetTop;
+            container.scrollLeft = scrollLeft - (x - startX) * 1.5;
+            container.scrollTop = scrollTop - (y - startY) * 1.5;
+        });
+
+        container.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            if (e.deltaY < 0) zoomIn();
+            else zoomOut();
+        });
+    }
+
+    // ═══════════════════════════════════════
+    // AUTO-FORMATAGE
+    // ═══════════════════════════════════════
+    function autoFormatDate(e) {
+        let value = e.target.value.replace(/[^\d]/g, '');
+        if (value.length >= 2) value = value.slice(0, 2) + '/' + value.slice(2);
+        if (value.length >= 5) value = value.slice(0, 5) + '/' + value.slice(5);
+        e.target.value = value.slice(0, 8);
+    }
+
+    function autoFormatPiece(e) {
+        let value = e.target.value.toUpperCase();
+        let letters = value.replace(/[^A-Z]/g, '').slice(0, 2);
+        let numbers = value.replace(/[^\d]/g, '').slice(0, 7);
+        e.target.value = letters + numbers;
+    }
+
+    function autoFormatMontant(e) {
+        let value = e.target.value;
+        let isNegative = value.startsWith('-');
+        value = value.replace(/[^\d]/g, '');
+        if (value) {
+            value = parseInt(value).toLocaleString('fr-FR').replace(/,/g, ' ');
+            if (isNegative) value = '-' + value;
+        }
+        e.target.value = value;
+    }
+
+    function handleEnter(e, nextField) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            if (nextField === 'add') addTransaction();
+            else if (nextField === 'analyze') analyzePayments();
+            else document.getElementById(nextField).focus();
+        }
+    }
+
+    // ═══════════════════════════════════════
+    // VALIDATION
+    // ═══════════════════════════════════════
+    function validateDate(date) {
+        return /^\d{2}\/\d{2}\/\d{2}$/.test(date);
+    }
+
+    function validatePiece(piece) {
+        return /^[A-Z]{2}\d{7}$/.test(piece) || piece === '-' || piece === '';
+    }
+
+    function validateMontant(montant) {
+        const num = parseInt(montant.replace(/\s/g, ''));
+        return !isNaN(num) && num !== 0;
+    }
+
+    function isDuplicate(date, piece) {
+        return transactions.some(t => t.date === date && t.num_piece === piece && piece !== '-');
+    }
+
+    function showValidation(msg, type) {
+        const el = document.getElementById('validationMsg');
+        el.textContent = msg;
+        el.className = 'validation-msg ' + type;
+        el.classList.remove('hidden');
+        setTimeout(() => el.classList.add('hidden'), 3500);
+    }
+
+    // ═══════════════════════════════════════
+    // GESTION TRANSACTIONS
+    // ═══════════════════════════════════════
+    function addTransaction() {
+        const dateInput = document.getElementById('inputDate');
+        const pieceInput = document.getElementById('inputPiece');
+        const montantInput = document.getElementById('inputMontant');
+
+        const date = dateInput.value.trim();
+        const piece = pieceInput.value.trim() || '-';
+        const montantStr = montantInput.value.trim();
+
+        if (!validateDate(date)) {
+            showValidation('Format de date invalide (JJ/MM/AA)', 'error');
+            dateInput.focus();
+            return;
+        }
+
+        if (piece !== '-' && !validatePiece(piece)) {
+            showValidation('N° pièce invalide (2 lettres + 7 chiffres)', 'error');
+            pieceInput.focus();
+            return;
+        }
+
+        if (!validateMontant(montantStr)) {
+            showValidation('Montant invalide', 'error');
+            montantInput.focus();
+            return;
+        }
+
+        if (isDuplicate(date, piece)) {
+            showValidation('Cette transaction existe déjà', 'error');
+            return;
+        }
+
+        const montant = parseInt(montantStr.replace(/\s/g, ''));
+
+        transactions.push({ date, num_piece: piece, montant });
+
+        saveToStorage();
+        renderTransactions();
+        showValidation('Transaction ajoutée', 'success');
+
+        dateInput.value = '';
+        pieceInput.value = '';
+        montantInput.value = '';
+        dateInput.focus();
+    }
+
+    function removeTransaction(index) {
+        transactions.splice(index, 1);
+        saveToStorage();
+        renderTransactions();
+    }
+
+    function clearAllTransactions() {
+        if (confirm('Supprimer toutes les transactions ?')) {
+            transactions = [];
+            saveToStorage();
+            renderTransactions();
+            document.getElementById('resultsPanel').classList.add('hidden');
+        }
+    }
+
+    function formatNumber(num) {
+        return num.toLocaleString('fr-FR').replace(/,/g, ' ');
+    }
+
+    function renderTransactions() {
+        const list = document.getElementById('transactionsList');
+        const countEl = document.getElementById('txCount');
+        const totalEl = document.getElementById('totalFactures');
+
+        countEl.textContent = transactions.length;
+
+        if (transactions.length === 0) {
+            list.innerHTML = '<p class="empty-msg">Aucune transaction saisie</p>';
+            totalEl.textContent = '0 FCFA';
+            return;
+        }
+
+        const total = transactions.reduce((sum, t) => sum + t.montant, 0);
+        totalEl.textContent = formatNumber(total) + ' FCFA';
+
+        list.innerHTML = transactions.map((t, i) => `
+            <div class="tx-item ${t.montant < 0 ? 'avoir' : ''}">
+                <span class="tx-date">${t.date}</span>
+                <span class="tx-piece">${t.num_piece}</span>
+                <span class="tx-montant ${t.montant < 0 ? 'negative' : ''}">${formatNumber(t.montant)}${t.montant < 0 ? ' (avoir)' : ''}</span>
+                <button class="tx-delete" onclick="removeTransaction(${i})">&times;</button>
+            </div>
+        `).join('');
+    }
+
+    // ═══════════════════════════════════════
+    // ANALYSE
+    // ═══════════════════════════════════════
+    async function analyzePayments() {
+        const paidStr = document.getElementById('paidAmount').value.trim();
+
+        if (!validateMontant(paidStr)) {
+            showValidation('Montant payé invalide', 'error');
+            return;
+        }
+
+        if (transactions.length === 0) {
+            showValidation('Aucune transaction à analyser', 'error');
+            return;
+        }
+
+        const paidAmount = parseInt(paidStr.replace(/\s/g, ''));
+
+        try {
+            const response = await fetch('/analyze', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ transactions, paid_amount: paidAmount })
+            });
+
+            const data = await response.json();
+
+            if (data.error) {
+                showValidation(data.error, 'error');
+            } else {
+                displayResults(data);
+            }
+        } catch (error) {
+            showValidation('Erreur de connexion au serveur', 'error');
+        }
+    }
+
+    function displayResults(data) {
+        const panel = document.getElementById('resultsPanel');
+        panel.classList.remove('hidden');
+
+        document.getElementById('totalPaid').textContent = formatNumber(data.summary.total_paid) + ' FCFA';
+        document.getElementById('totalUnpaid').textContent = formatNumber(data.summary.total_unpaid) + ' FCFA';
+        document.getElementById('countPaid').textContent = data.summary.paid_count + ' facture(s)';
+        document.getElementById('countUnpaid').textContent = data.summary.unpaid_count + ' facture(s)';
+
+        // Show match quality notice
+        const ecartEl = document.getElementById('ecartNotice');
+        const ecart = data.summary.ecart || 0;
+        if (ecart > 0 && data.summary.paid_count > 0) {
+            ecartEl.textContent = 'Correspondance approximative (écart: ' + formatNumber(ecart) + ' FCFA)';
+            ecartEl.classList.remove('hidden');
+        } else if (data.summary.paid_count === 0) {
+            ecartEl.textContent = 'Aucune combinaison de factures ne correspond au montant payé';
+            ecartEl.classList.remove('hidden');
+        } else {
+            ecartEl.classList.add('hidden');
+        }
+
+        const list = document.getElementById('resultsList');
+        list.innerHTML = data.transactions.map(t => `
+            <div class="result-item ${t.paid ? 'paid' : 'unpaid'}">
+                <span class="result-icon">${t.paid ? '✓' : '✕'}</span>
+                <span class="result-date">${t.date}</span>
+                <span class="result-piece">${t.num_piece}</span>
+                <span class="result-montant">${formatNumber(t.montant)}</span>
+                <span class="result-status">${t.paid ? 'PAYÉE' : 'IMPAYÉE'}</span>
+            </div>
+        `).join('');
+
+        panel.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function resetResults() {
+        document.getElementById('resultsPanel').classList.add('hidden');
+        document.getElementById('paidAmount').value = '';
+    }
+</script>
+
+</body>
+</html>

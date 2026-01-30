@@ -1,0 +1,42 @@
+# Variables d'environnement (contient la cle API)
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+
+# Fichiers temporaires
+*.tmp
+*.log
+*.bak
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Uploads
+uploads/*
+!uploads/.gitkeep
+
+# Debug
+debug/
+
+# Fichiers temporaires Claude
+tmpclaude-*
+
+# Render
+.render/
+
+# Installateur local
+*.exe
+
+# Windows artifacts
+nul
